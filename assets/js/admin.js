@@ -16,13 +16,18 @@ wlyr_jquery(document).on('click', '#wlyr-main-page #wlyr-save-settings', functio
             wlyr_jquery('#wlyr-save-settings').html(wlyr_localize_data.saving_button_label);
         },
         success: function (json) {
-            alertify.set('notifier', 'position', 'top-right');
             wlyr_jquery('#wlyr-save-settings').attr('disabled', false);
             wlyr_jquery('#wlyr-save-settings').html(wlyr_localize_data.saved_button_label);
-            if (json.success === true) {
-                alertify.success(json.data.message);
+            // alertify comes from WPLoyalty V1; V2 doesn't ship it.
+            if (typeof alertify === 'undefined') {
+                alert(json.data.message);
             } else {
-                alertify.error(json.data.message);
+                alertify.set('notifier', 'position', 'top-right');
+                if (json.success === true) {
+                    alertify.success(json.data.message);
+                } else {
+                    alertify.error(json.data.message);
+                }
             }
         }
     });
