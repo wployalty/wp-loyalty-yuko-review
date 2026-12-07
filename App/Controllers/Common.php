@@ -43,7 +43,9 @@ class Common {
 		$path     = WLYR_PLUGIN_PATH . 'App/Views/main.php';
 		$settings = get_option( 'wplyr_settings', [] );
 		$params   = [
-			'back_to_apps_url'   => admin_url( 'admin.php?' . http_build_query( [ 'page' => WLR_PLUGIN_SLUG ] ) ) . '#/apps',
+			'back_to_apps_url'   => self::isV1Running()
+				? admin_url( 'admin.php?' . http_build_query( [ 'page' => WLR_PLUGIN_SLUG ] ) ) . '#/apps'
+				: admin_url( 'admin.php?' . http_build_query( [ 'page' => WLRC_PLUGIN_SLUG ] ) ),
 			'secret_key'         => $settings['secret_key'] ?? '',
 			'webhook_url'        => rest_url( 'wployalty/yuko/v1/review/approved' ),
 			'tutorial_video_url' => 'https://youtu.be/X9tmvnIbuS0',
@@ -64,13 +66,16 @@ class Common {
 			WLYR_PLUGIN_VERSION );
 		wp_enqueue_script( WLYR_PLUGIN_SLUG . '-wlyr-admin', WLYR_PLUGIN_URL . 'assets/js/admin.js', [ 'jquery' ],
 			WLYR_PLUGIN_VERSION . '&t=' . time(), true );
-		wp_enqueue_style( WLR_PLUGIN_SLUG . '-alertify', WLR_PLUGIN_URL . 'Assets/Admin/Css/alertify.min.css', [],
-			WLR_PLUGIN_VERSION );
-		//phpcs:ignore WordPress.WP.EnqueuedResourceParameters.NotInFooter
-		wp_enqueue_script( WLR_PLUGIN_SLUG . '-alertify', WLR_PLUGIN_URL . 'Assets/Admin/Js/alertify.min.js', [],
-			WLR_PLUGIN_VERSION . '&t=' . time() );
-		wp_enqueue_style( WLR_PLUGIN_SLUG . '-wlr-font', WLR_PLUGIN_URL . 'Assets/Site/Css/wlr-fonts.min.css', [],
-			WLR_PLUGIN_VERSION );
+		// V1 ships the notifier + icon font this page borrows; WPLoyalty V2 has neither (admin.js falls back to alert()).
+		if ( self::isV1Running() ) {
+			wp_enqueue_style( WLR_PLUGIN_SLUG . '-alertify', WLR_PLUGIN_URL . 'Assets/Admin/Css/alertify.min.css', [],
+				WLR_PLUGIN_VERSION );
+			//phpcs:ignore WordPress.WP.EnqueuedResourceParameters.NotInFooter
+			wp_enqueue_script( WLR_PLUGIN_SLUG . '-alertify', WLR_PLUGIN_URL . 'Assets/Admin/Js/alertify.min.js', [],
+				WLR_PLUGIN_VERSION . '&t=' . time() );
+			wp_enqueue_style( WLR_PLUGIN_SLUG . '-wlr-font', WLR_PLUGIN_URL . 'Assets/Site/Css/wlr-fonts.min.css', [],
+				WLR_PLUGIN_VERSION );
+		}
 		wp_localize_script( WLYR_PLUGIN_SLUG . '-wlyr-admin', 'wlyr_localize_data', [
 			'ajax_url'                  => admin_url( 'admin-ajax.php' ),
 			'plugin_url'                => WLYR_PLUGIN_URL,
@@ -90,6 +95,10 @@ class Common {
 	 * @return void
 	 */
 	public static function hideMenu() {
+		// V1 opens this page from its Apps tab; WPLoyalty V2 has no Apps page, so there the menu entry stays visible.
+		if ( ! self::isV1Running() ) {
+			return;
+		}
 		?>
         <style>
             #toplevel_page_wp-loyalty-yuko-review {
@@ -205,18 +214,41 @@ class Common {
 			] );
 		}
 
-		$product_review_helper = new ProductReview();
-		$action_data           = [
-			'user_email'         => $email,
-			'product_id'         => $product_id,
-			'is_calculate_based' => 'product',
-			'product'            => function_exists( 'wc_get_product' ) ? wc_get_product( $product_id ) : false
-		];
-		$product_review_helper->applyEarnProductReview( $action_data );
+		if ( class_exists( ProductReview::class ) ) {
+			// WPLoyalty V1 Pro.
+			$product_review_helper = new ProductReview();
+			$action_data           = [
+				'user_email'         => $email,
+				'product_id'         => $product_id,
+				'is_calculate_based' => 'product',
+				'product'            => function_exists( 'wc_get_product' ) ? wc_get_product( $product_id ) : false
+			];
+			$product_review_helper->applyEarnProductReview( $action_data );
+		} else {
+			// WPLoyalty V2: the plugin-agnostic review seam (Pro listens; it finds the customer by email). V1's classes
+			// are not loaded there, so the V1 call above would be a fatal. Yuko's media flags earn the photo / video
+			// bonuses; WPLoyalty credits each of base / photo / video once per customer + product, so the same review
+			// sent again after a photo or video upload pays only what is new. FILTER_VALIDATE_BOOLEAN: true / "true" /
+			// "1" (a workflow field arrives as text) = on, anything else = off.
+			do_action( 'wlrc_review_recorded', [
+				'email'      => $email,
+				'product_id' => (int) $product_id,
+				'has_photos' => filter_var( $data['review_has_photos'] ?? false, FILTER_VALIDATE_BOOLEAN ),
+				'has_videos' => filter_var( $data['review_has_videos'] ?? false, FILTER_VALIDATE_BOOLEAN ),
+			] );
+		}
 
 		return new \WP_REST_Response( [
 			'success' => true,
 			'message' => __( 'Webhook received successfully', 'wp-loyalty-yuko-review' )
 		] );
+	}
+
+	/**
+	 * WPLoyalty V1 is running — its own entry, or the V2 plugin switched back to V1 — so its constants and assets
+	 * exist. (WLRC_PLUGIN_VERSION can't tell: the V2 entry defines it before it picks V1 or V2.)
+	 */
+	private static function isV1Running(): bool {
+		return defined( 'WLR_PLUGIN_URL' );
 	}
 }
