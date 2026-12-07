@@ -226,10 +226,15 @@ class Common {
 			$product_review_helper->applyEarnProductReview( $action_data );
 		} else {
 			// WPLoyalty V2: the plugin-agnostic review seam (Pro listens; it finds the customer by email). V1's classes
-			// are not loaded there, so the V1 call above would be a fatal.
+			// are not loaded there, so the V1 call above would be a fatal. Yuko's media flags earn the photo / video
+			// bonuses; WPLoyalty credits each of base / photo / video once per customer + product, so the same review
+			// sent again after a photo or video upload pays only what is new. FILTER_VALIDATE_BOOLEAN: true / "true" /
+			// "1" (a workflow field arrives as text) = on, anything else = off.
 			do_action( 'wlrc_review_recorded', [
 				'email'      => $email,
 				'product_id' => (int) $product_id,
+				'has_photos' => filter_var( $data['review_has_photos'] ?? false, FILTER_VALIDATE_BOOLEAN ),
+				'has_videos' => filter_var( $data['review_has_videos'] ?? false, FILTER_VALIDATE_BOOLEAN ),
 			] );
 		}
 
