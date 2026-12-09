@@ -230,11 +230,14 @@ class Common {
 			// bonuses; WPLoyalty credits each of base / photo / video once per customer + product, so the same review
 			// sent again after a photo or video upload pays only what is new. FILTER_VALIDATE_BOOLEAN: true / "true" /
 			// "1" (a workflow field arrives as text) = on, anything else = off.
+			// `review_is_verified` is Yuko's own verified mark (true = the review is linked to an order); it feeds the
+			// campaign's "Limit to verified purchase". Missing = not verified, as WPLoyalty treats any review source.
 			do_action( 'wlrc_review_recorded', [
-				'email'      => $email,
-				'product_id' => (int) $product_id,
-				'has_photos' => filter_var( $data['review_has_photos'] ?? false, FILTER_VALIDATE_BOOLEAN ),
-				'has_videos' => filter_var( $data['review_has_videos'] ?? false, FILTER_VALIDATE_BOOLEAN ),
+				'email'             => $email,
+				'product_id'        => (int) $product_id,
+				'has_photos'        => filter_var( $data['review_has_photos'] ?? false, FILTER_VALIDATE_BOOLEAN ),
+				'has_videos'        => filter_var( $data['review_has_videos'] ?? false, FILTER_VALIDATE_BOOLEAN ),
+				'verified_purchase' => filter_var( $data['review_is_verified'] ?? false, FILTER_VALIDATE_BOOLEAN ),
 			] );
 		}
 
